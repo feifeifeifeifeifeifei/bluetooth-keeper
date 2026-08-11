@@ -39,7 +39,7 @@ it gone.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/1.png" width="288" alt="Menu popover keeping a Bluetooth speaker awake" valign="top">
+  <img src="docs/1.png" width="240" alt="Menu popover keeping a Bluetooth speaker awake" valign="top">
   &nbsp;&nbsp;
   <img src="docs/2.png" width="360" alt="Settings window" valign="top">
 </p>
