@@ -1,0 +1,57 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Charcoal body, Marshall-black vibe -->
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#34343B"/>
+      <stop offset="0.55" stop-color="#202024"/>
+      <stop offset="1" stop-color="#111113"/>
+    </linearGradient>
+    <!-- Warm gold for the glyph -->
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7E9C4"/>
+      <stop offset="0.5" stop-color="#E7C588"/>
+      <stop offset="1" stop-color="#C79A50"/>
+    </linearGradient>
+    <radialGradient id="topLight" cx="0.5" cy="0.28" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.72">
+      <stop offset="0.7" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
+    </radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- App body (macOS rounded-rect grid: 824 square, ~180 corner, 100 margin) -->
+  <g>
+    <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#body)"/>
+    <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#topLight)"/>
+    <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#vignette)"/>
+    <!-- gold trim, a nod to Marshall's brass -->
+    <rect x="112" y="112" width="800" height="800" rx="174" fill="none"
+          stroke="#C79A50" stroke-opacity="0.35" stroke-width="3"/>
+  </g>
+
+  <!-- Keep-alive pulse rings -->
+  <g fill="none" stroke="url(#gold)" stroke-linecap="round">
+    <circle cx="512" cy="512" r="250" stroke-opacity="0.16" stroke-width="6"/>
+    <circle cx="512" cy="512" r="310" stroke-opacity="0.09" stroke-width="6"/>
+  </g>
+
+  <!-- Bluetooth rune: M lower-left -> upper-right knee -> top -> bottom -> lower-right knee -> upper-left -->
+  <g transform="translate(292,292) scale(4.4)" filter="url(#glow)">
+    <path d="M32,70 L68,30 L50,12 L50,88 L68,70 L32,30"
+          fill="none" stroke="url(#gold)" stroke-width="8"
+          stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+
+  <!-- "awake" beacon dot at the top tip -->
+  <circle cx="512" cy="345" r="13" fill="#FBF1D6" filter="url(#glow)"/>
+</svg>
