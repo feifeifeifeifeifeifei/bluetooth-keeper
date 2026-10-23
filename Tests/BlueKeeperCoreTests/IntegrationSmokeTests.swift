@@ -71,6 +71,29 @@ final class KeepAliveEngineSmokeTests: XCTestCase {
         e.configure(mode: .silent, amplitudeDB: -70)
         XCTAssertFalse(e.isRunning)
     }
+
+    /// Reproduces the shape of the crash path: reconfiguring and re-toggling while running.
+    /// Previously this routed through AVAudioPlayerNode.play() and could raise an
+    /// uncatchable Objective-C exception; it must now be safe.
+    func testReconfigureWhileRunningDoesNotCrash() {
+        let e = KeepAliveEngine()
+        e.setRunning(true)
+        e.configure(mode: .silent, amplitudeDB: -70)   // rebuild while running
+        e.configure(mode: .ultraLow, amplitudeDB: -55) // rebuild again
+        for _ in 0..<5 { e.setRunning(true); e.setRunning(false) }
+        e.previewOnce()
+        e.setRunning(false)
+        XCTAssertFalse(e.isRunning)
+    }
+
+    func testIdempotentStartStop() {
+        let e = KeepAliveEngine()
+        e.setRunning(false)                 // stop when already stopped
+        e.setRunning(true)
+        e.setRunning(true)                  // start when already started
+        e.setRunning(false)
+        XCTAssertFalse(e.isRunning)
+    }
 }
 
 final class AppCoordinatorTests: XCTestCase {

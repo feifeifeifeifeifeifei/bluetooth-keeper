@@ -5,7 +5,7 @@ import AVFoundation
 
 final class ScaffoldTests: XCTestCase {
     func testVersion() {
-        XCTAssertEqual(BlueKeeper.version, "1.0.0")
+        XCTAssertEqual(BlueKeeper.version, "1.0.1")
         XCTAssertEqual(BlueKeeper.bundleIdentifier, "com.feiren.BlueKeeper")
     }
 }
@@ -74,6 +74,35 @@ final class SignalGeneratorTests: XCTestCase {
         let b = SignalGenerator.makeBuffer(mode: .ultraLow, amplitudeDB: -70, sampleRate: sr, frequency: f)
         let cycles = Double(b.frameLength) * f / sr
         XCTAssertEqual(cycles, cycles.rounded(), accuracy: 1e-9)
+    }
+
+    // MARK: WAV data (consumed by AVAudioPlayer)
+
+    func testWAVHasRiffWaveHeader() {
+        let d = SignalGenerator.makeWAVData(mode: .ultraLow, amplitudeDB: -60)
+        XCTAssertGreaterThan(d.count, 44)
+        XCTAssertEqual(String(bytes: d[0..<4], encoding: .ascii), "RIFF")
+        XCTAssertEqual(String(bytes: d[8..<12], encoding: .ascii), "WAVE")
+    }
+
+    func testWAVIsPlayableByAVAudioPlayer() throws {
+        let d = SignalGenerator.makeWAVData(mode: .ultraLow, amplitudeDB: -60)
+        // Constructing an AVAudioPlayer proves the bytes are a valid audio file.
+        let player = try AVAudioPlayer(data: d)
+        XCTAssertGreaterThan(player.duration, 0)
+    }
+
+    func testWAVSilentIsAllZeroSamples() {
+        let d = SignalGenerator.makeWAVData(mode: .silent, amplitudeDB: -70)
+        let samples = d.suffix(from: 44)                 // after the 44-byte header
+        XCTAssertFalse(samples.isEmpty)
+        XCTAssertTrue(samples.allSatisfy { $0 == 0 })
+    }
+
+    func testWAVUltraLowHasNonZeroSamples() {
+        let d = SignalGenerator.makeWAVData(mode: .ultraLow, amplitudeDB: -40)
+        let samples = d.suffix(from: 44)
+        XCTAssertTrue(samples.contains { $0 != 0 })
     }
 }
 

@@ -1,101 +1,76 @@
 import Foundation
 import AVFoundation
 
-/// Owns an `AVAudioEngine` that streams a continuous keep-alive buffer to the current
-/// default output device. Rebuilds itself when the audio route changes.
+/// Keeps a continuous, effectively inaudible signal flowing to the current default output.
+///
+/// Backed by `AVAudioPlayer` (not `AVAudioPlayerNode`): its `play()` returns a `Bool` and
+/// it reports failures through `NSError`, so—unlike the engine/player-node graph it replaced—
+/// it never raises an Objective-C exception that would abort the app when the audio route
+/// changes (output device switch, Bluetooth reconnect, sleep/wake).
+///
+/// `setRunning(true)` is **self-healing**: it (re)starts the loop whenever the player isn't
+/// actually playing, so a periodic re-evaluation (the coordinator's wake notification and
+/// 30-second tick) revives playback if sleep/wake or a route change silently stopped it,
+/// while a healthy loop is left untouched (no gaps in steady state).
 public final class KeepAliveEngine {
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
-
+    private var player: AVAudioPlayer?          // the keep-alive loop
+    private var previewPlayer: AVAudioPlayer?   // one-shot preview, kept separate
     private var mode: KeepAliveMode = .ultraLow
     private var amplitudeDB: Double = -70
-    private var buffer: AVAudioPCMBuffer?
-    private var configObserver: NSObjectProtocol?
 
     public private(set) var isRunning = false
 
-    public init() {
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        engine.mainMixerNode.outputVolume = 1.0
-        buffer = SignalGenerator.makeBuffer(mode: mode, amplitudeDB: amplitudeDB)
-        configObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in
-            self?.handleConfigurationChange()
-        }
-    }
+    public init() {}
 
-    deinit {
-        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
-    }
-
-    /// Update the signal. Regenerates the buffer and, if running, reschedules it live.
+    /// Update the signal. If currently running, rebuilds the looping player with the new signal.
     public func configure(mode: KeepAliveMode, amplitudeDB: Double) {
         self.mode = mode
         self.amplitudeDB = amplitudeDB
-        buffer = SignalGenerator.makeBuffer(mode: mode, amplitudeDB: amplitudeDB)
-        if isRunning { reschedule() }
-    }
-
-    public func setRunning(_ running: Bool) {
-        running ? start() : stop()
-    }
-
-    /// Play ~2 seconds of the current signal at its real level so the user can hear how quiet it is.
-    public func previewOnce() {
-        guard !isRunning else { return } // when running, the same signal is already streaming
-        let previewBuffer = SignalGenerator.makeBuffer(mode: mode, amplitudeDB: amplitudeDB)
-        do {
-            if !engine.isRunning { try engine.start() }
-            player.scheduleBuffer(previewBuffer, at: nil, options: [], completionHandler: nil)
-            player.scheduleBuffer(previewBuffer, at: nil, options: [], completionHandler: nil)
-            player.play()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
-                guard let self, !self.isRunning else { return }
-                self.player.stop()
-                self.engine.stop()
-            }
-        } catch {
-            // No output device / engine unavailable — nothing to preview.
+        if isRunning {
+            isRunning = startLooping()
         }
     }
 
-    // MARK: - Private
-
-    private func start() {
-        guard !isRunning else { return }
-        if buffer == nil { buffer = SignalGenerator.makeBuffer(mode: mode, amplitudeDB: amplitudeDB) }
-        do {
-            try engine.start()
-            reschedule()
-            isRunning = true
-        } catch {
+    public func setRunning(_ running: Bool) {
+        if running {
+            // Already genuinely playing? Leave it alone (no gap). Otherwise (re)start.
+            if let p = player, p.isPlaying {
+                isRunning = true
+                return
+            }
+            isRunning = startLooping()
+        } else {
+            player?.stop()
+            player = nil
             isRunning = false
         }
     }
 
-    private func stop() {
-        guard isRunning else { return }
-        player.stop()
-        engine.stop()
-        isRunning = false
+    /// Play ~2 seconds of the current signal once, at its real level, so the user can hear
+    /// how quiet it is while tuning. No-op while the keep-alive loop is already running.
+    public func previewOnce() {
+        guard !isRunning else { return }
+        guard let p = makePlayer(loop: false) else { return }
+        p.play()
+        previewPlayer = p // retain until it finishes or is replaced
     }
 
-    private func reschedule() {
-        guard let buffer else { return }
-        player.stop()
-        player.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
-        if engine.isRunning { player.play() }
+    // MARK: - Private
+
+    @discardableResult
+    private func startLooping() -> Bool {
+        guard let p = makePlayer(loop: true) else { return false }
+        guard p.play() else { return false }
+        player = p
+        return true
     }
 
-    private func handleConfigurationChange() {
-        guard isRunning else { return }
-        // The output route changed (e.g. switched devices). Rebuild the stream.
-        player.stop()
-        engine.stop()
-        isRunning = false
-        start()
+    private func makePlayer(loop: Bool) -> AVAudioPlayer? {
+        let data = SignalGenerator.makeWAVData(mode: mode, amplitudeDB: amplitudeDB)
+        guard let p = try? AVAudioPlayer(data: data) else { return nil }
+        p.numberOfLoops = loop ? -1 : 0
+        p.volume = 1.0
+        p.prepareToPlay()
+        return p
     }
 }
